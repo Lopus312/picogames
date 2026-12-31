@@ -1,0 +1,44 @@
+^YSolitaire^0
+
+Klondike: draw one card,
+unlimited stock passes.
+
+^WArrows^0 ... move cursor
+^WUp/Down^0 .. choose a card
+in a tableau column
+^WA^0 ........ select / place;
+on stock draw or recycle
+^WB^0 ........ cancel selection
+^WX^0 ........ new game
+^WY^0 ........ quit
+
+Build tableau down in
+alternating colours. Empty
+columns accept kings only.
+Move runs of face-up cards.
+Build each foundation from
+ace to king in the same suit.
+A foundation's top card can
+also return to the tableau.
+
+S=spades, H=hearts,
+D=diamonds, C=clubs.
+White frame: cursor.
+Yellow frame: selection.
+
+USB keyboard: A=Ctrl,
+B=Alt, X=Shift, Y=Esc.
+
+Build for RP2040 with
+c.bat picopad10 or
+bash c.sh picopad10. Other
+board mappings may require a
+different SDK device target.
+
+The loader-ready file is
+SOLITR.UF2. Copy SOLITR.TXT
+alongside it for game help.
+
+For Windows PC build and
+controls, see PC_SIM\README.txt
+in the GAME directory.
