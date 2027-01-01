@@ -12,6 +12,9 @@ static bool holding = false;
 static Location picked;
 static int confirm = 0;
 static const char* message = "";
+static bool auto_running = false;
+static AutoFinish auto_state = {};
+static bool victory_shown = false;
 
 static const int CARD_W = 39;
 static const int CARD_H = 34;
@@ -35,11 +38,37 @@ static int step_for(const Pile& pile)
 	return step < 12 ? step : 12;
 }
 
-static void card_name(uint8_t card, char* text)
+static const char* rank_name(uint8_t card)
 {
 	static const char* ranks[] = { "A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K" };
+	return ranks[rank(card) - 1];
+}
+
+static void card_name(uint8_t card, char* text)
+{
 	static const char suits[] = { 'S', 'H', 'D', 'C' };
-	snprintf(text, 5, "%s%c", ranks[rank(card) - 1], suits[suit(card)]);
+	snprintf(text, 5, "%s%c", rank_name(card), suits[suit(card)]);
+}
+
+static void draw_suit(int x, int y, int card_suit, int scale, u16 color)
+{
+	static const uint8_t symbols[4][7] = {
+		{ 0x08, 0x1c, 0x3e, 0x7f, 0x7f, 0x08, 0x1c },
+		{ 0x36, 0x7f, 0x7f, 0x7f, 0x3e, 0x1c, 0x08 },
+		{ 0x08, 0x1c, 0x3e, 0x7f, 0x3e, 0x1c, 0x08 },
+		{ 0x08, 0x1c, 0x1c, 0x7f, 0x7f, 0x08, 0x1c }
+	};
+	for (int row = 0; row < 7; ++row) {
+		for (int col = 0; col < 7;) {
+			if ((symbols[card_suit][row] & (0x40 >> col)) == 0) {
+				++col;
+				continue;
+			}
+			int start = col++;
+			while (col < 7 && (symbols[card_suit][row] & (0x40 >> col)) != 0) ++col;
+			DrawRect(x + start * scale, y + row * scale, (col - start) * scale, scale, color);
+		}
+	}
 }
 
 static void draw_card(int x, int y, uint8_t card, bool hidden)
@@ -49,9 +78,11 @@ static void draw_card(int x, int y, uint8_t card, bool hidden)
 	if (hidden) {
 		DrawFrame(x + 4, y + 4, CARD_W - 8, CARD_H - 8, COLOR(110, 150, 210));
 	} else {
-		char text[5];
-		card_name(card, text);
-		DrawText(text, x + 3, y + 2, (suit(card) == 1 || suit(card) == 2) ? RED_INK : INK);
+		int card_suit = suit(card);
+		u16 color = (card_suit == 1 || card_suit == 2) ? RED_INK : INK;
+		DrawText(rank_name(card), x + 3, y + 2, color);
+		draw_suit(x + 24, y + 2, card_suit, 1, color);
+		draw_suit(x + 13, y + 15, card_suit, 2, color);
 	}
 }
 
@@ -106,7 +137,7 @@ static void mark_location(Location loc, u16 color)
 	DrawFrame(x_for(col) - 2, y - 2, CARD_W + 4, CARD_H + 4, color);
 }
 
-static void render()
+static void draw_board()
 {
 	DrawRect(0, 0, WIDTH, HEIGHT, FELT);
 	DrawText("STOCK WASTE     FOUNDATIONS", 8, 8, CURSOR);
@@ -137,6 +168,8 @@ static void render()
 		DrawText(confirm == 1 ? "NEW GAME? A YES / B NO" : "QUIT? A YES / B NO", 8, 215, CURSOR);
 	} else if (won(game)) {
 		DrawText("YOU WIN! X: NEW GAME", 8, 215, PICKED);
+	} else if (auto_running) {
+		DrawText("AUTO COMPLETING - B: STOP", 8, 215, CURSOR);
 	} else if (message[0]) {
 		DrawText(message, 8, 215, CURSOR);
 	} else if (loc.type == STOCK) {
@@ -151,7 +184,34 @@ static void render()
 		DrawText(holding ? "CHOOSE DESTINATION" : "EMPTY", 8, 215, CURSOR);
 	}
 	DrawText("A:SELECT  B:CANCEL  X:NEW  Y:QUIT", 8, 229, CURSOR);
+}
+
+static void render()
+{
+	draw_board();
 	DispUpdate();
+}
+
+static void celebrate()
+{
+	static const u16 colors[] = { COLOR(255, 220, 0), COLOR(255, 100, 100),
+		COLOR(100, 200, 255), COLOR(255, 255, 255) };
+	for (int frame = 0; frame < 24; ++frame) {
+		draw_board();
+		for (int i = 0; i < 16; ++i) {
+			int x = 8 + (i * 73 + frame * (2 + i % 3)) % 300;
+			int y = 10 + (i * 41 + frame * (3 + i % 4)) % 190;
+			DrawRect(x, y, 5, 2, colors[i % 4]);
+			DrawRect(x + 2, y - 2, 1, 6, colors[i % 4]);
+		}
+		DrawRect(83, 102, 154, 28, FELT);
+		DrawFrame(83, 102, 154, 28, PICKED);
+		DrawText("YOU WIN!", 128, 112, PICKED);
+		DispUpdate();
+		WaitMs(65);
+		if (KeyGet() != NOKEY) break;
+	}
+	render();
 }
 
 static void new_game()
@@ -167,6 +227,9 @@ static void new_game()
 	top_row = true;
 	card_index = 0;
 	holding = false;
+	auto_running = false;
+	auto_state.draws_without_move = 0;
+	victory_shown = false;
 	message = "";
 }
 
@@ -201,7 +264,7 @@ static void navigate(int key)
 	}
 }
 
-static void action()
+static bool action()
 {
 	Location loc = current_location();
 	if (holding) {
@@ -209,9 +272,12 @@ static void action()
 			holding = false;
 			if (!top_row) select_bottom();
 			message = "MOVED";
-		} else message = "INVALID MOVE - B CANCEL";
+			return true;
+		}
+		message = "INVALID MOVE - B CANCEL";
 	} else if (loc.type == STOCK) {
-		message = draw(game) ? "" : "STOCK AND WASTE EMPTY";
+		if (draw(game)) return true;
+		message = "STOCK AND WASTE EMPTY";
 	} else {
 		const Pile* pile = pile_for(loc);
 		if (loc.card >= 0 && loc.card < pile->count) {
@@ -220,6 +286,59 @@ static void action()
 			message = "CHOOSE DESTINATION";
 		} else message = "NO CARD TO SELECT";
 	}
+	return false;
+}
+
+static void tick(int key)
+{
+	if (auto_running) {
+		if (key == KEY_B || key == KEY_X || key == KEY_Y) {
+			auto_running = false;
+			message = "AUTO COMPLETE STOPPED";
+			if (key == KEY_X || key == KEY_Y) confirm = key == KEY_X ? 1 : 2;
+		} else {
+			AutoResult result = auto_step(game, auto_state);
+			if (!top_row) select_bottom();
+			if (result == AUTO_BLOCKED) {
+				auto_running = false;
+				message = "NO AUTO MOVE - PLAY ON";
+			} else if (result == AUTO_FINISHED || won(game)) {
+				auto_running = false;
+			}
+		}
+	} else if (key == NOKEY) {
+		WaitMs(10);
+		return;
+	} else if (confirm) {
+		if (key == KEY_A) {
+			int choice = confirm;
+			confirm = 0;
+			if (choice == 1) new_game();
+			else ResetToBootLoader();
+		} else if (key == KEY_B) confirm = 0;
+	} else if (key == KEY_X || key == KEY_Y) {
+		confirm = key == KEY_X ? 1 : 2;
+	} else if (key == KEY_B) {
+		holding = false;
+		message = "";
+	} else if (key == KEY_A) {
+		message = "";
+		if (action() && all_revealed(game) && !won(game)) {
+			auto_state.draws_without_move = 0;
+			auto_running = true;
+		}
+	} else if (key == KEY_UP || key == KEY_DOWN || key == KEY_LEFT || key == KEY_RIGHT) {
+		message = "";
+		navigate(key);
+	}
+	render();
+	if (won(game) && !victory_shown) {
+		victory_shown = true;
+		celebrate();
+	} else if (!won(game)) {
+		victory_shown = false;
+	}
+	if (auto_running) WaitMs(80);
 }
 
 int main()
@@ -227,28 +346,5 @@ int main()
 	SelFont8x8();
 	new_game();
 	render();
-	while (true) {
-		int key = KeyGet();
-		if (key == NOKEY) continue;
-		if (confirm) {
-			if (key == KEY_A) {
-				int choice = confirm;
-				confirm = 0;
-				if (choice == 1) new_game();
-				else ResetToBootLoader();
-			} else if (key == KEY_B) confirm = 0;
-		} else if (key == KEY_X || key == KEY_Y) {
-			confirm = key == KEY_X ? 1 : 2;
-		} else if (key == KEY_B) {
-			holding = false;
-			message = "";
-		} else if (key == KEY_A) {
-			message = "";
-			action();
-		} else if (key == KEY_UP || key == KEY_DOWN || key == KEY_LEFT || key == KEY_RIGHT) {
-			message = "";
-			navigate(key);
-		}
-		render();
-	}
+	while (true) tick(KeyGet());
 }

@@ -1,9 +1,10 @@
 PicoPad PC compatibility layer (Windows)
 
 This is a small, extensible compatibility layer, not a complete PicoPad or
-RP2040 emulator. It currently implements the display, keyboard, and random
-functions used by Solitaire. Unsupported SDK functions fail at build time.
-Hardware access, audio, timing and other devices are not simulated.
+RP2040 emulator. It implements the display, keyboard, random and WaitMs
+functions used by Solitaire. KeyGet is nonblocking, as on PicoPad; WaitMs
+uses Windows sleep and does not provide hardware-accurate timing. Unsupported
+SDK functions fail at build time. Hardware access and audio are not simulated.
 
 Install Visual Studio with the Desktop development with C++ workload. From a
 Windows terminal in PicoPad\GAME, build Solitaire with:

@@ -21,8 +21,17 @@ ace to king in the same suit.
 A foundation's top card can
 also return to the tableau.
 
-S=spades, H=hearts,
-D=diamonds, C=clubs.
+When all tableau cards are
+face up, auto-complete starts.
+^WB^0 stops it; the next move
+or stock draw starts it again.
+Press any key to skip the
+win animation.
+
+Status bar: S=spades,
+H=hearts, D=diamonds,
+C=clubs. Red suits are hearts
+and diamonds.
 White frame: cursor.
 Yellow frame: selection.
 

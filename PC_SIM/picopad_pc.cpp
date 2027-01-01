@@ -155,18 +155,19 @@ void DispUpdate()
 u8 KeyGet()
 {
 	initialize();
-	while (keys.empty()) {
-		MSG msg;
-		int result = GetMessage(&msg, NULL, 0, 0);
-		if (result == 0) std::exit(0);
-		if (result == -1) fail("Could not read window events.");
+	MSG msg;
+	while (PeekMessage(&msg, NULL, 0, 0, PM_REMOVE)) {
+		if (msg.message == WM_QUIT) std::exit(0);
 		TranslateMessage(&msg);
 		DispatchMessage(&msg);
 	}
+	if (keys.empty()) return NOKEY;
 	u8 key = keys.front();
 	keys.pop_front();
 	return key;
 }
+
+void WaitMs(int ms) { if (ms > 0) Sleep(static_cast<DWORD>(ms)); }
 
 u8 RandU8Max(u8 max)
 {

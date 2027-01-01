@@ -26,6 +26,7 @@ void DrawFrame(int x, int y, int w, int h, u16 color);
 void DrawText(const char* text, int x, int y, u16 color);
 void DispUpdate();
 u8 KeyGet();
+void WaitMs(int ms);
 u8 RandU8Max(u8 max);
 void ResetToBootLoader();
 

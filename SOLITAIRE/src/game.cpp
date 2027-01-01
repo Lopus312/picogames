@@ -85,4 +85,39 @@ bool won(const Game& game)
 	return true;
 }
 
+bool all_revealed(const Game& game)
+{
+	for (int i = 0; i < TABLEAU_COUNT; ++i)
+		if (game.tableau[i].hidden != 0) return false;
+	return true;
+}
+
+AutoResult auto_step(Game& game, AutoFinish& state)
+{
+	if (won(game)) return AUTO_FINISHED;
+	if (!all_revealed(game)) return AUTO_BLOCKED;
+
+	for (int source = 0; source <= TABLEAU_COUNT; ++source) {
+		Pile& pile = source == TABLEAU_COUNT ? game.waste : game.tableau[source];
+		if (pile.count == 0) continue;
+		Location from = { source == TABLEAU_COUNT ? WASTE : TABLEAU,
+			source == TABLEAU_COUNT ? 0 : source, pile.count - 1 };
+		for (int target = 0; target < FOUNDATION_COUNT; ++target) {
+			Location to = { FOUNDATION, target, 0 };
+			if (move(game, from, to)) {
+				state.draws_without_move = 0;
+				return AUTO_MOVED;
+			}
+		}
+	}
+
+	if (state.draws_without_move == 0) {
+		// The waste top was inspected above; recycling exposes its remaining cards.
+		state.draw_limit = game.stock.count + (game.waste.count > 1 ? game.waste.count : 0);
+	}
+	if (state.draws_without_move >= state.draw_limit || !draw(game)) return AUTO_BLOCKED;
+	++state.draws_without_move;
+	return AUTO_DREW;
+}
+
 }
